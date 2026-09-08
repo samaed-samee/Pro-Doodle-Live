@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Pro Doodle - Live Collaborative Whiteboard</title>
+  <!-- Favicon -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎨</text></svg>"/>
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -57,6 +59,31 @@
       background-color: #09090b !important;
       background-image: linear-gradient(to right, #1f1f23 1.5px, transparent 1.5px), linear-gradient(to bottom, #1f1f23 1.5px, transparent 1.5px) !important;
       background-size: 24px 24px !important;
+    }
+    /* ---- Custom Tool Cursors ---- */
+    /* Pencil: hand writing style */
+    .cursor-pencil {
+      cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><text y='26' font-size='26'>✍️</text></svg>") 2 28, crosshair;
+    }
+    /* Brush */
+    .cursor-brush {
+      cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><text y='26' font-size='26'>🖌️</text></svg>") 4 28, crosshair;
+    }
+    /* Highlighter */
+    .cursor-highlighter {
+      cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><text y='26' font-size='26'>🖊️</text></svg>") 2 28, crosshair;
+    }
+    /* Eraser */
+    .cursor-eraser {
+      cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><text y='26' font-size='26'>🧹</text></svg>") 2 28, crosshair;
+    }
+    /* Fill bucket */
+    .cursor-fill {
+      cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><text y='26' font-size='26'>🪣</text></svg>") 2 28, crosshair;
+    }
+    /* Shape tools — precision crosshair */
+    .cursor-shape {
+      cursor: crosshair;
     }
   </style>
 </head>
@@ -443,6 +470,10 @@
       inputDisplayName.value = displayName;
       lucide.createIcons();
       initCanvas();
+
+      // Set default pencil cursor on canvas
+      const c = document.getElementById('doodle-canvas');
+      if (c) c.classList.add('cursor-pencil');
 
       // Check if URL has ?join=XXXX-XXXX-XXXX
       const urlParams = new URLSearchParams(window.location.search);
@@ -1304,6 +1335,19 @@
           previousDrawingTool = currentTool;
           btnQuickEraser.className = 'p-3 rounded-full text-zinc-400 hover:text-zinc-200 active:scale-95 transition-all';
         }
+      }
+
+      // Apply custom cursor to canvas based on active tool
+      const canvasEl2 = document.getElementById('doodle-canvas');
+      if (canvasEl2) {
+        canvasEl2.className = canvasEl2.className
+          .replace(/cursor-\S+/g, '').trim();
+        if (tool === 'pencil')      canvasEl2.classList.add('cursor-pencil');
+        else if (tool === 'brush')       canvasEl2.classList.add('cursor-brush');
+        else if (tool === 'highlighter') canvasEl2.classList.add('cursor-highlighter');
+        else if (tool === 'eraser')      canvasEl2.classList.add('cursor-eraser');
+        else if (tool === 'fill')        canvasEl2.classList.add('cursor-fill');
+        else                             canvasEl2.classList.add('cursor-shape');
       }
 
       activeToolIcon.setAttribute('data-lucide', 
