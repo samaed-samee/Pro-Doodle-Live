@@ -1,0 +1,1477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pro Doodle - Live Collaborative Whiteboard</title>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- PeerJS for cross-device real-time signaling -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    * {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace !important;
+    }
+    /* Prevent pull-to-refresh and touch gesture interfering */
+    body, html {
+      overscroll-behavior-y: none;
+      touch-action: none;
+      background-color: #09090b;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #27272a;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #3f3f46;
+    }
+
+    /* Reliable Canvas Grid Patterns */
+    .pattern-none {
+      background-color: #ffffff !important;
+      background-image: none !important;
+    }
+    .pattern-grid {
+      background-color: #ffffff !important;
+      background-image: linear-gradient(to right, #e2e8f0 1.5px, transparent 1.5px), linear-gradient(to bottom, #e2e8f0 1.5px, transparent 1.5px) !important;
+      background-size: 24px 24px !important;
+    }
+    .pattern-dots {
+      background-color: #ffffff !important;
+      background-image: radial-gradient(#94a3b8 1.8px, transparent 1.8px) !important;
+      background-size: 24px 24px !important;
+    }
+    .pattern-dark {
+      background-color: #09090b !important;
+      background-image: linear-gradient(to right, #1f1f23 1.5px, transparent 1.5px), linear-gradient(to bottom, #1f1f23 1.5px, transparent 1.5px) !important;
+      background-size: 24px 24px !important;
+    }
+  </style>
+</head>
+<body class="bg-[#09090b] text-zinc-100 font-sans overflow-hidden select-none h-[100dvh] w-screen antialiased">
+
+  <audio id="remote-audio" autoplay></audio>
+
+  <!-- TOAST NOTIFICATION BADGE -->
+  <div id="toast" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2.5 rounded-full shadow-2xl backdrop-blur-xl border border-zinc-800 bg-zinc-900/95 text-xs font-semibold animate-bounce transition-all">
+    <i id="toast-icon" data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+    <span id="toast-text">Notification message</span>
+  </div>
+
+  <!-- LOBBY SCREEN -->
+  <div id="lobby-screen" class="flex flex-col justify-between p-6 h-full w-full bg-[#09090b] bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(245,158,11,0.12),rgba(9,9,11,0))] overflow-y-auto">
+    
+    <!-- Header -->
+    <div class="pt-6 text-center space-y-3">
+      <div class="inline-flex p-4 rounded-3xl bg-amber-500/10 border border-amber-500/20 text-amber-400 shadow-2xl shadow-amber-500/10 mx-auto">
+        <i data-lucide="palette" class="w-8 h-8"></i>
+      </div>
+      <h1 class="text-3xl font-extrabold tracking-tight text-white text-center">
+        Pro Doodle Live
+      </h1>
+      <p class="text-xs text-zinc-400 max-w-xs mx-auto text-center font-normal tracking-wide">
+        Interactive Canvas • Real-Time Live Sync • Private & Secure
+      </p>
+
+      <!-- Status Badge -->
+      <div class="pt-2 flex justify-center">
+        <span id="sdk-status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-900/90 border border-zinc-800 text-[11px] font-medium text-emerald-400 shadow-sm">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-emerald-400"></i> Ready to Draw & Collaborate
+        </span>
+      </div>
+    </div>
+
+    <!-- Form Actions -->
+    <div class="w-full max-w-sm mx-auto space-y-5 my-auto">
+      <!-- Display Name Input -->
+      <div class="space-y-1.5">
+        <label class="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider ml-1">
+          Your Nickname
+        </label>
+        <input
+          id="input-display-name"
+          type="text"
+          maxLength="18"
+          class="w-full px-4 py-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 focus:outline-none text-zinc-100 text-sm font-medium placeholder:text-zinc-500 transition-all"
+          placeholder="Enter your name..."
+        />
+      </div>
+
+      <!-- Create Room Button -->
+      <button
+        id="btn-create-room"
+        class="w-full py-4 px-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 active:scale-[0.98] text-white font-bold text-sm shadow-xl shadow-orange-600/20 transition-all flex items-center justify-center gap-2"
+      >
+        <i data-lucide="sparkles" class="w-4 h-4"></i>
+        <span>Create Room (12-Char Code)</span>
+      </button>
+
+      <div class="relative flex items-center">
+        <div class="flex-grow border-t border-zinc-800"></div>
+        <span class="flex-shrink mx-3 text-[10px] font-bold text-zinc-500 uppercase tracking-widest">OR JOIN EXISTING</span>
+        <div class="flex-grow border-t border-zinc-800"></div>
+      </div>
+
+      <!-- Join Code Input -->
+      <div class="space-y-2.5">
+        <input
+          id="input-room-code"
+          type="text"
+          maxLength="14"
+          placeholder="ABCD-EFGH-IJKL"
+          class="w-full px-4 py-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 focus:outline-none text-center font-mono text-base tracking-widest text-amber-300 placeholder:text-zinc-600 uppercase transition-all"
+        />
+        <button
+          id="btn-join-room"
+          class="w-full py-3.5 px-4 rounded-2xl bg-zinc-800 hover:bg-zinc-700/80 active:scale-[0.98] disabled:opacity-50 text-zinc-200 font-bold text-sm border border-zinc-700/60 shadow-md transition-all flex items-center justify-center gap-2"
+        >
+          <i data-lucide="users" class="w-4 h-4"></i>
+          <span>Join Room</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Footer Note -->
+    <div class="text-center pb-4 text-[11px] text-zinc-500">
+      <span class="text-amber-400 font-semibold">2-Artist Private Room</span> • Real-Time Direct Connection
+    </div>
+
+  </div>
+
+  <!-- ACTIVE WORKSPACE SCREEN -->
+  <div id="app-screen" class="hidden flex-1 flex flex-col h-full w-full relative overflow-hidden">
+    
+    <!-- TOP BAR -->
+    <header class="h-14 bg-[#121215]/90 backdrop-blur-xl border-b border-zinc-800/80 px-3 flex items-center justify-between shrink-0 z-20">
+      
+      <!-- Room Code Badge -->
+      <div class="flex items-center gap-2">
+        <button
+          id="btn-copy-code"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-800/90 border border-zinc-700/70 text-xs font-mono font-bold text-amber-300 active:scale-95 transition-all shadow-sm"
+        >
+          <span id="badge-room-code">XXXX-XXXX-XXXX</span>
+          <i data-lucide="copy" class="w-3 h-3 text-zinc-400"></i>
+        </button>
+      </div>
+
+      <!-- Occupancy Indicator -->
+      <div class="flex items-center gap-2">
+        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-800/80 border border-zinc-700/60 text-[11px] font-medium text-zinc-300">
+          <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+          <span id="status-text">1/2 Waiting</span>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-1.5">
+        <!-- Voice Chat -->
+        <button
+          id="btn-mic-toggle"
+          class="p-2 rounded-full border border-zinc-700/80 bg-zinc-800 text-zinc-300 hover:text-white transition-all"
+        >
+          <i id="icon-mic" data-lucide="mic-off" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Chat Toggle -->
+        <button
+          id="btn-chat-toggle"
+          class="relative p-2 rounded-full bg-zinc-800 border border-zinc-700/80 text-zinc-300 hover:text-white transition-all"
+        >
+          <i data-lucide="message-square" class="w-4 h-4"></i>
+          <span id="unread-badge" class="hidden absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center">0</span>
+        </button>
+
+        <!-- Leave Room -->
+        <button
+          id="btn-leave-room"
+          class="p-2 rounded-full bg-rose-950/40 border border-rose-800/60 text-rose-300 hover:bg-rose-900/50 transition-all"
+        >
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+    </header>
+
+    <!-- MAIN CANVAS AREA -->
+    <main id="canvas-container" class="flex-1 relative w-full h-full touch-none overflow-hidden bg-white transition-colors duration-200">
+      
+      <!-- Background Grid Overlay Element -->
+      <div id="grid-overlay" class="absolute inset-0 w-full h-full pointer-events-none pattern-none transition-all duration-200"></div>
+
+      <!-- Transparent Canvas Layer -->
+      <canvas id="doodle-canvas" class="w-full h-full cursor-crosshair touch-none relative z-10 bg-transparent"></canvas>
+
+      <!-- PEER CURSOR -->
+      <div id="peer-cursor" class="hidden absolute pointer-events-none transition-all duration-75 z-30">
+        <div class="relative">
+          <div class="w-3.5 h-3.5 rounded-full border-2 border-white bg-amber-500 shadow-md -translate-x-1/2 -translate-y-1/2"></div>
+          <span id="peer-cursor-name" class="absolute left-2 top-2 px-2 py-0.5 rounded-md bg-zinc-900/95 text-[10px] font-bold text-zinc-200 border border-zinc-700/80 whitespace-nowrap shadow-xl">Partner</span>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- FLOATING MOBILE BOTTOM TOOLBAR -->
+    <div class="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-2 rounded-full bg-[#121215]/90 backdrop-blur-2xl border border-zinc-800 shadow-2xl shadow-black/80 max-w-[95vw]">
+      
+      <!-- Tool Selector Trigger -->
+      <button id="btn-sheet-tools" class="p-3 rounded-full bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-lg shadow-orange-500/20 active:scale-95 transition-all" title="Select Tool">
+        <i id="active-tool-icon" data-lucide="pencil" class="w-5 h-5"></i>
+      </button>
+
+      <!-- Quick Eraser Button -->
+      <button id="btn-quick-eraser" class="p-3 rounded-full text-zinc-400 hover:text-zinc-200 active:scale-95 transition-all" title="Eraser">
+        <i data-lucide="eraser" class="w-5 h-5"></i>
+      </button>
+
+      <!-- Color Swatch Trigger -->
+      <button id="btn-sheet-colors" class="p-1 rounded-full relative" title="Color Palette">
+        <div id="active-color-swatch" class="w-7 h-7 rounded-full border-2 border-zinc-700 shadow-md bg-blue-500"></div>
+      </button>
+
+      <!-- Brush Size / Settings Trigger -->
+      <button id="btn-sheet-brush" class="p-3 rounded-full text-zinc-400 hover:text-zinc-200" title="Brush & Canvas Options">
+        <i data-lucide="sliders" class="w-5 h-5"></i>
+      </button>
+
+      <div class="h-5 border-r border-zinc-800 mx-0.5"></div>
+
+      <!-- Undo -->
+      <button id="btn-undo" class="p-3 rounded-full text-zinc-400 hover:text-zinc-200 active:text-white">
+        <i data-lucide="undo-2" class="w-5 h-5"></i>
+      </button>
+
+      <!-- Redo -->
+      <button id="btn-redo" class="p-3 rounded-full text-zinc-400 hover:text-zinc-200 active:text-white">
+        <i data-lucide="redo-2" class="w-5 h-5"></i>
+      </button>
+
+      <!-- Clear -->
+      <button id="btn-clear" class="p-3 rounded-full text-rose-400 hover:text-rose-300 active:scale-95">
+        <i data-lucide="trash-2" class="w-5 h-5"></i>
+      </button>
+
+      <!-- Export PNG -->
+      <button id="btn-export" class="p-3 rounded-full text-amber-400 hover:text-amber-300 active:scale-95">
+        <i data-lucide="download" class="w-5 h-5"></i>
+      </button>
+
+    </div>
+
+    <!-- SLIDE-UP BOTTOM SHEET DRAWER OVERLAY -->
+    <div id="sheet-backdrop" class="hidden absolute inset-0 bg-black/60 backdrop-blur-sm z-40 flex flex-col justify-end">
+      <div class="w-full bg-[#141417] border-t border-zinc-800/90 rounded-t-3xl p-5 space-y-4 max-h-[70dvh] flex flex-col relative">
+        
+        <!-- Sheet Handle -->
+        <div class="flex items-center justify-between pb-2 border-b border-zinc-800/80">
+          <div class="w-12 h-1.5 rounded-full bg-zinc-700 mx-auto"></div>
+          <button id="btn-close-sheet" class="absolute right-4 p-1 text-zinc-400 hover:text-zinc-200">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <!-- 1. TOOLS CONTENT -->
+        <div id="sheet-content-tools" class="hidden space-y-4">
+          <span class="text-xs font-bold text-zinc-400 uppercase tracking-wider">Select Tool</span>
+          <div class="grid grid-cols-5 gap-2">
+            <button data-tool="pencil" class="tool-btn flex flex-col items-center justify-center p-3 rounded-2xl border bg-amber-500 border-amber-400 text-white shadow-md shadow-orange-500/20 transition-all"><i data-lucide="pencil" class="w-5 h-5 mb-1"></i><span class="text-[10px]">Pencil</span></button>
+            <button data-tool="brush" class="tool-btn flex flex-col items-center justify-center p-3 rounded-2xl border bg-zinc-800/60 border-zinc-700/50 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-all"><i data-lucide="paintbrush" class="w-5 h-5 mb-1"></i><span class="text-[10px]">Brush</span></button>
+            <button data-tool="highlighter" class="tool-btn flex flex-col items-center justify-center p-3 rounded-2xl border bg-zinc-800/60 border-zinc-700/50 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-all"><i data-lucide="sparkles" class="w-5 h-5 mb-1"></i><span class="text-[10px]">Highlight</span></button>
+            <button data-tool="eraser" class="tool-btn flex flex-col items-center justify-center p-3 rounded-2xl border bg-zinc-800/60 border-zinc-700/50 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-all"><i data-lucide="eraser" class="w-5 h-5 mb-1"></i><span class="text-[10px]">Eraser</span></button>
+            <button data-tool="fill" class="tool-btn flex flex-col items-center justify-center p-3 rounded-2xl border bg-zinc-800/60 border-zinc-700/50 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-all"><i data-lucide="paint-bucket" class="w-5 h-5 mb-1"></i><span class="text-[10px]">Fill</span></button>
+            <button data-tool="line" class="tool-btn flex flex-col items-center justify-center p-3 rounded-2xl border bg-zinc-800/60 border-zinc-700/50 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-all"><i data-lucide="minus" class="w-5 h-5 mb-1"></i><span class="text-[10px]">Line</span></button>
+            <button data-tool="arrow" class="tool-btn flex flex-col items-center justify-center p-3 rounded-2xl border bg-zinc-800/60 border-zinc-700/50 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-all"><i data-lucide="move-up-right" class="w-5 h-5 mb-1"></i><span class="text-[10px]">Arrow</span></button>
+            <button data-tool="rect" class="tool-btn flex flex-col items-center justify-center p-3 rounded-2xl border bg-zinc-800/60 border-zinc-700/50 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-all"><i data-lucide="square" class="w-5 h-5 mb-1"></i><span class="text-[10px]">Rect</span></button>
+            <button data-tool="circle" class="tool-btn flex flex-col items-center justify-center p-3 rounded-2xl border bg-zinc-800/60 border-zinc-700/50 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-all"><i data-lucide="circle" class="w-5 h-5 mb-1"></i><span class="text-[10px]">Circle</span></button>
+            <button data-tool="star" class="tool-btn flex flex-col items-center justify-center p-3 rounded-2xl border bg-zinc-800/60 border-zinc-700/50 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-all"><i data-lucide="star" class="w-5 h-5 mb-1"></i><span class="text-[10px]">Star</span></button>
+          </div>
+        </div>
+
+        <!-- 2. COLOR PALETTE CONTENT -->
+        <div id="sheet-content-colors" class="hidden space-y-4">
+          <span class="text-xs font-bold text-zinc-400 uppercase tracking-wider">Choose Color</span>
+          <div class="grid grid-cols-6 gap-3">
+            <button data-color="#3b82f6" class="color-swatch-btn w-full aspect-square rounded-2xl border-2 border-zinc-700/80 bg-[#3b82f6] shadow-sm"></button>
+            <button data-color="#ef4444" class="color-swatch-btn w-full aspect-square rounded-2xl border-2 border-zinc-700/80 bg-[#ef4444] shadow-sm"></button>
+            <button data-color="#10b981" class="color-swatch-btn w-full aspect-square rounded-2xl border-2 border-zinc-700/80 bg-[#10b981] shadow-sm"></button>
+            <button data-color="#f59e0b" class="color-swatch-btn w-full aspect-square rounded-2xl border-2 border-zinc-700/80 bg-[#f59e0b] shadow-sm"></button>
+            <button data-color="#8b5cf6" class="color-swatch-btn w-full aspect-square rounded-2xl border-2 border-zinc-700/80 bg-[#8b5cf6] shadow-sm"></button>
+            <button data-color="#ec4899" class="color-swatch-btn w-full aspect-square rounded-2xl border-2 border-zinc-700/80 bg-[#ec4899] shadow-sm"></button>
+            <button data-color="#000000" class="color-swatch-btn w-full aspect-square rounded-2xl border-2 border-zinc-700/80 bg-[#000000] shadow-sm"></button>
+            <button data-color="#ffffff" class="color-swatch-btn w-full aspect-square rounded-2xl border-2 border-zinc-700/80 bg-[#ffffff] shadow-sm"></button>
+            <button data-color="#64748b" class="color-swatch-btn w-full aspect-square rounded-2xl border-2 border-zinc-700/80 bg-[#64748b] shadow-sm"></button>
+            <button data-color="#14b8a6" class="color-swatch-btn w-full aspect-square rounded-2xl border-2 border-zinc-700/80 bg-[#14b8a6] shadow-sm"></button>
+            <button data-color="#84cc16" class="color-swatch-btn w-full aspect-square rounded-2xl border-2 border-zinc-700/80 bg-[#84cc16] shadow-sm"></button>
+            <button data-color="#f97316" class="color-swatch-btn w-full aspect-square rounded-2xl border-2 border-zinc-700/80 bg-[#f97316] shadow-sm"></button>
+          </div>
+          <div class="flex items-center justify-between pt-2">
+            <span class="text-xs text-zinc-300 font-medium">Custom Color Picker:</span>
+            <input id="input-custom-color" type="color" value="#3b82f6" class="w-10 h-10 rounded-xl bg-transparent cursor-pointer border-0" />
+          </div>
+        </div>
+
+        <!-- 3. BRUSH SETTINGS CONTENT -->
+        <div id="sheet-content-brush" class="hidden space-y-5">
+          <span class="text-xs font-bold text-zinc-400 uppercase tracking-wider">Brush & Grid Options</span>
+          
+          <div class="space-y-2">
+            <div class="flex justify-between text-xs text-zinc-300">
+              <span>Stroke Thickness</span>
+              <span id="brush-size-val" class="font-mono">6px</span>
+            </div>
+            <input id="input-brush-size" type="range" min="1" max="40" value="6" class="w-full accent-amber-500" />
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex justify-between text-xs text-zinc-300">
+              <span>Opacity</span>
+              <span id="brush-opacity-val" class="font-mono">100%</span>
+            </div>
+            <input id="input-brush-opacity" type="range" min="0.1" max="1" step="0.05" value="1" class="w-full accent-amber-500" />
+          </div>
+
+          <div class="space-y-1.5 pt-2">
+            <span class="text-xs text-zinc-400">Canvas Pattern:</span>
+            <div class="grid grid-cols-4 gap-2">
+              <button data-grid="none" class="grid-btn py-2 text-xs rounded-xl border font-bold bg-amber-500 border-amber-400 text-white shadow-md shadow-orange-500/20 transition-all">NONE</button>
+              <button data-grid="grid" class="grid-btn py-2 text-xs rounded-xl border font-bold bg-zinc-800 border-zinc-700 text-zinc-300 hover:bg-zinc-700/80 transition-all">GRID</button>
+              <button data-grid="dots" class="grid-btn py-2 text-xs rounded-xl border font-bold bg-zinc-800 border-zinc-700 text-zinc-300 hover:bg-zinc-700/80 transition-all">DOTS</button>
+              <button data-grid="dark" class="grid-btn py-2 text-xs rounded-xl border font-bold bg-zinc-800 border-zinc-700 text-zinc-300 hover:bg-zinc-700/80 transition-all">DARK</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. CHAT CONTENT -->
+        <div id="sheet-content-chat" class="hidden flex-1 flex flex-col h-[50dvh]">
+          <span class="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-2">Live Chat</span>
+          <div id="chat-msg-container" class="flex-1 overflow-y-auto space-y-2.5 p-1 custom-scrollbar">
+            <div class="text-center py-8 text-xs text-zinc-500">No messages yet. Say hi to your drawing partner!</div>
+          </div>
+          <form id="chat-form" class="flex gap-2 pt-2">
+            <input id="chat-input" type="text" placeholder="Type message..." class="flex-1 px-3 py-2.5 rounded-xl bg-[#09090b] border border-zinc-800 focus:border-amber-500 focus:outline-none text-xs text-zinc-200 placeholder:text-zinc-500" />
+            <button type="submit" class="p-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white shadow-md shadow-orange-500/20">
+              <i data-lucide="send" class="w-4 h-4"></i>
+            </button>
+          </form>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <!-- JAVASCRIPT LOGIC -->
+  <script>
+    // --- APP STATE ---
+    let displayName = sessionStorage.getItem('doodle_session_name') || `Artist_${Math.floor(1000 + Math.random() * 9000)}`;
+    let activeRoomId = null;
+    let userRole = null; // 'host' | 'guest'
+    let rtcStatus = 'idle';
+    let unreadChatCount = 0;
+    
+    // Tools State
+    let currentTool = 'pencil';
+    let currentColor = '#3b82f6';
+    let currentBrushSize = 6;
+    let currentOpacity = 1;
+    let currentGrid = 'none';
+
+    // PeerJS Real-Time Connection State
+    let myPeer = null;        // Our PeerJS instance
+    let guestConn = null;     // Host side: connection from guest
+    let hostConn = null;      // Guest side: connection to host
+    let dataChannel = null;   // The active DataConnection (alias)
+    let isMicOn = false;
+    let localAudioStream = null;
+    let peerName = 'Partner';
+
+    // Canvas & History
+    let canvas, ctx;
+    let isDrawing = false;
+    let lastPoint = { x: 0, y: 0 };
+    let startPos = { x: 0, y: 0 };
+    let canvasSnapshot = null;
+    let historyStack = [];
+    let historyStep = -1;
+
+    // --- DOM ELEMENTS ---
+    const lobbyScreen = document.getElementById('lobby-screen');
+    const appScreen = document.getElementById('app-screen');
+    const inputDisplayName = document.getElementById('input-display-name');
+    const inputRoomCode = document.getElementById('input-room-code');
+    const btnCreateRoom = document.getElementById('btn-create-room');
+    const btnJoinRoom = document.getElementById('btn-join-room');
+    const sdkStatusBadge = document.getElementById('sdk-status');
+
+    const badgeRoomCode = document.getElementById('badge-room-code');
+    const btnCopyCode = document.getElementById('btn-copy-code');
+    const statusDot = document.getElementById('status-dot');
+    const statusText = document.getElementById('status-text');
+    const btnMicToggle = document.getElementById('btn-mic-toggle');
+    const iconMic = document.getElementById('icon-mic');
+    const btnChatToggle = document.getElementById('btn-chat-toggle');
+    const unreadBadge = document.getElementById('unread-badge');
+    const btnLeaveRoom = document.getElementById('btn-leave-room');
+    const remoteAudioEl = document.getElementById('remote-audio');
+
+    const canvasEl = document.getElementById('doodle-canvas');
+    const canvasContainer = document.getElementById('canvas-container');
+    const gridOverlay = document.getElementById('grid-overlay');
+    const peerCursorEl = document.getElementById('peer-cursor');
+    const peerCursorName = document.getElementById('peer-cursor-name');
+
+    const sheetBackdrop = document.getElementById('sheet-backdrop');
+    const btnCloseSheet = document.getElementById('btn-close-sheet');
+    const activeToolIcon = document.getElementById('active-tool-icon');
+    const activeColorSwatch = document.getElementById('active-color-swatch');
+
+    // --- INITIALIZATION ---
+    window.addEventListener('DOMContentLoaded', () => {
+      inputDisplayName.value = displayName;
+      lucide.createIcons();
+      initCanvas();
+
+      // Check if URL has ?join=XXXX-XXXX-XXXX
+      const urlParams = new URLSearchParams(window.location.search);
+      const autoJoin = urlParams.get('join');
+      if (autoJoin) {
+        inputRoomCode.value = autoJoin;
+        setTimeout(() => btnJoinRoom.click(), 400);
+      }
+    });
+
+    // --- HELPERS ---
+    function triggerHaptic(ms = 15) {
+      if (window.navigator && window.navigator.vibrate) {
+        try { window.navigator.vibrate(ms); } catch (e) {}
+      }
+    }
+
+    function showToast(msg, type = 'info') {
+      const toast = document.getElementById('toast');
+      const toastText = document.getElementById('toast-text');
+      toastText.innerText = msg;
+      
+      toast.className = `fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2.5 rounded-full shadow-2xl backdrop-blur-xl border text-xs font-semibold animate-bounce ${
+        type === 'success' ? 'bg-zinc-900/95 border-emerald-500/40 text-emerald-300' :
+        type === 'warn' ? 'bg-zinc-900/95 border-amber-500/40 text-amber-300' :
+        'bg-zinc-900/95 border-zinc-700/80 text-zinc-200'
+      }`;
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 3500);
+    }
+
+    function playAudioTone(type) {
+      try {
+        const ctxAudio = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctxAudio.createOscillator();
+        const gain = ctxAudio.createGain();
+        osc.connect(gain);
+        gain.connect(ctxAudio.destination);
+
+        if (type === 'join') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, ctxAudio.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(659.25, ctxAudio.currentTime + 0.15);
+          gain.gain.setValueAtTime(0.15, ctxAudio.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, ctxAudio.currentTime + 0.3);
+          osc.start();
+          osc.stop(ctxAudio.currentTime + 0.3);
+        } else if (type === 'leave') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(440, ctxAudio.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(349.23, ctxAudio.currentTime + 0.2);
+          gain.gain.setValueAtTime(0.15, ctxAudio.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, ctxAudio.currentTime + 0.35);
+          osc.start();
+          osc.stop(ctxAudio.currentTime + 0.35);
+        }
+      } catch (e) {}
+    }
+
+    function generate12CharRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let raw = '';
+      for (let i = 0; i < 12; i++) {
+        raw += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
+    }
+
+    function normalizeCode(str) {
+      return str.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    }
+
+    // --- CANVAS ENGINE ---
+    function initCanvas() {
+      canvas = canvasEl;
+      ctx = canvas.getContext('2d', { willReadFrequently: true });
+      resizeCanvas();
+
+      window.addEventListener('resize', resizeCanvas);
+
+      canvas.addEventListener('pointerdown', handlePointerDown);
+      canvas.addEventListener('pointermove', handlePointerMove);
+      canvas.addEventListener('pointerup', handlePointerUp);
+    }
+
+    function resizeCanvas() {
+      if (!canvas || !canvasContainer) return;
+      const rect = canvasContainer.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+
+      let tempImg = null;
+      if (canvas.width > 0 && canvas.height > 0) {
+        tempImg = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      }
+
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.scale(dpr, dpr);
+
+      canvas.style.width = `${rect.width}px`;
+      canvas.style.height = `${rect.height}px`;
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (tempImg) {
+        ctx.putImageData(tempImg, 0, 0);
+      } else {
+        ctx.clearRect(0, 0, rect.width, rect.height);
+        saveCanvasState();
+      }
+    }
+
+    function saveCanvasState() {
+      if (!canvas) return;
+      const dataUrl = canvas.toDataURL();
+      historyStack = historyStack.slice(0, historyStep + 1);
+      historyStack.push(dataUrl);
+      if (historyStack.length > 25) historyStack.shift();
+      historyStep = historyStack.length - 1;
+    }
+
+    function handleUndo() {
+      triggerHaptic(10);
+      if (historyStep > 0) {
+        historyStep -= 1;
+        const dataUrl = historyStack[historyStep];
+        loadCanvasFromDataUrl(dataUrl);
+        sendPeerData({ type: 'SYNC_STATE', dataUrl });
+      }
+    }
+
+    function handleRedo() {
+      triggerHaptic(10);
+      if (historyStep < historyStack.length - 1) {
+        historyStep += 1;
+        const dataUrl = historyStack[historyStep];
+        loadCanvasFromDataUrl(dataUrl);
+        sendPeerData({ type: 'SYNC_STATE', dataUrl });
+      }
+    }
+
+    function loadCanvasFromDataUrl(dataUrl) {
+      if (!canvas || !ctx) return;
+      const img = new Image();
+      img.onload = () => {
+        const rect = canvas.getBoundingClientRect();
+        ctx.clearRect(0, 0, rect.width, rect.height);
+        ctx.drawImage(img, 0, 0, rect.width, rect.height);
+      };
+      img.src = dataUrl;
+    }
+
+    function clearCanvas(sync = true) {
+      triggerHaptic(20);
+      if (!canvas || !ctx) return;
+      const rect = canvas.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      saveCanvasState();
+
+      if (sync) {
+        sendPeerData({ type: 'CLEAR' });
+      }
+    }
+
+    // --- DRAWING POINTER HANDLERS ---
+    function getCanvasCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      let clientX = e.clientX;
+      let clientY = e.clientY;
+
+      if (e.touches && e.touches.length > 0) {
+        clientX = e.touches[0].clientX;
+        clientY = e.touches[0].clientY;
+      }
+
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+
+      return {
+        x, y,
+        normX: x / rect.width,
+        normY: y / rect.height
+      };
+    }
+
+    function handlePointerDown(e) {
+      const { x, y, normX, normY } = getCanvasCoords(e);
+      isDrawing = true;
+      lastPoint = { x, y };
+      startPos = { x, y };
+
+      canvasSnapshot = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+      if (currentTool === 'fill') {
+        floodFill(Math.floor(x), Math.floor(y), currentColor);
+        saveCanvasState();
+        sendPeerData({ type: 'SYNC_STATE', dataUrl: canvas.toDataURL() });
+        isDrawing = false;
+        return;
+      }
+
+      ctx.beginPath();
+      if (currentTool === 'eraser') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.lineWidth = currentBrushSize * 2.5;
+        ctx.globalAlpha = 1.0;
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = currentColor;
+        ctx.lineWidth = currentTool === 'highlighter' ? currentBrushSize * 2.5 : currentBrushSize;
+        ctx.globalAlpha = currentTool === 'highlighter' ? 0.35 : currentOpacity;
+      }
+      ctx.moveTo(x, y);
+
+      sendPeerData({
+        type: 'DRAW_START',
+        x: normX,
+        y: normY,
+        isEraser: currentTool === 'eraser',
+        color: currentColor,
+        size: currentTool === 'eraser' ? currentBrushSize * 2.5 : (currentTool === 'highlighter' ? currentBrushSize * 2.5 : currentBrushSize),
+        opacity: currentTool === 'eraser' ? 1.0 : (currentTool === 'highlighter' ? 0.35 : currentOpacity)
+      });
+    }
+
+    function handlePointerMove(e) {
+      const { x, y, normX, normY } = getCanvasCoords(e);
+
+      sendPeerData({
+        type: 'CURSOR',
+        x: normX,
+        y: normY,
+        name: displayName
+      });
+
+      if (!isDrawing) return;
+
+      if (['line', 'rect', 'circle', 'arrow', 'star'].includes(currentTool)) {
+        if (canvasSnapshot) {
+          ctx.putImageData(canvasSnapshot, 0, 0);
+        }
+        drawShapePreview(ctx, startPos.x, startPos.y, x, y, currentTool);
+      } else {
+        const xc = (lastPoint.x + x) / 2;
+        const yc = (lastPoint.y + y) / 2;
+        ctx.quadraticCurveTo(lastPoint.x, lastPoint.y, xc, yc);
+        ctx.stroke();
+
+        lastPoint = { x, y };
+
+        sendPeerData({
+          type: 'DRAW_MOVE',
+          x: normX,
+          y: normY
+        });
+      }
+    }
+
+    function handlePointerUp(e) {
+      if (!isDrawing) return;
+      isDrawing = false;
+      ctx.closePath();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1.0;
+
+      if (['line', 'rect', 'circle', 'arrow', 'star'].includes(currentTool)) {
+        const { x, y } = getCanvasCoords(e);
+        drawShapePreview(ctx, startPos.x, startPos.y, x, y, currentTool);
+        sendPeerData({ type: 'SYNC_STATE', dataUrl: canvas.toDataURL() });
+      } else {
+        sendPeerData({ type: 'DRAW_END' });
+      }
+
+      saveCanvasState();
+    }
+
+    function drawShapePreview(ctx, x1, y1, x2, y2, shapeTool) {
+      ctx.beginPath();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = currentColor;
+      ctx.lineWidth = currentBrushSize;
+      ctx.globalAlpha = currentOpacity;
+
+      if (shapeTool === 'line') {
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+      } else if (shapeTool === 'rect') {
+        ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+      } else if (shapeTool === 'circle') {
+        const radius = Math.hypot(x2 - x1, y2 - y1);
+        ctx.arc(x1, y1, radius, 0, 2 * Math.PI);
+      } else if (shapeTool === 'arrow') {
+        const headlen = 12;
+        const angle = Math.atan2(y2 - y1, x2 - x1);
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.lineTo(x2 - headlen * Math.cos(angle - Math.PI / 6), y2 - headlen * Math.sin(angle - Math.PI / 6));
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - headlen * Math.cos(angle + Math.PI / 6), y2 - headlen * Math.sin(angle + Math.PI / 6));
+      } else if (shapeTool === 'star') {
+        const radius = Math.hypot(x2 - x1, y2 - y1);
+        drawStar(ctx, x1, y1, 5, radius, radius / 2);
+      }
+
+      ctx.stroke();
+      ctx.closePath();
+      ctx.globalAlpha = 1.0;
+    }
+
+    function drawStar(ctx, cx, cy, spikes, outerRadius, innerRadius) {
+      let rot = Math.PI / 2 * 3;
+      let step = Math.PI / spikes;
+      ctx.moveTo(cx, cy - outerRadius);
+      for (let i = 0; i < spikes; i++) {
+        ctx.lineTo(cx + Math.cos(rot) * outerRadius, cy + Math.sin(rot) * outerRadius);
+        rot += step;
+        ctx.lineTo(cx + Math.cos(rot) * innerRadius, cy + Math.sin(rot) * innerRadius);
+        rot += step;
+      }
+      ctx.lineTo(cx, cy - outerRadius);
+    }
+
+    function floodFill(startX, startY, fillColorHex) {
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imgData.data;
+
+      const parseColor = (hex) => {
+        const c = parseInt(hex.replace('#', ''), 16);
+        return [(c >> 16) & 255, (c >> 8) & 255, c & 255, 255];
+      };
+
+      const targetColor = parseColor(fillColorHex);
+      const startPos = (startY * canvas.width + startX) * 4;
+      const startR = data[startPos];
+      const startG = data[startPos + 1];
+      const startB = data[startPos + 2];
+      const startA = data[startPos + 3];
+
+      if (startR === targetColor[0] && startG === targetColor[1] && startB === targetColor[2] && startA === 255) return;
+
+      const matchStartColor = (pos) => {
+        return (
+          data[pos] === startR &&
+          data[pos + 1] === startG &&
+          data[pos + 2] === startB &&
+          data[pos + 3] === startA
+        );
+      };
+
+      const pixelStack = [[startX, startY]];
+      const width = canvas.width;
+      const height = canvas.height;
+
+      while (pixelStack.length > 0) {
+        const [x, y] = pixelStack.pop();
+        let currentPos = (y * width + x) * 4;
+
+        while (y >= 0 && matchStartColor(currentPos)) {
+          currentPos -= width * 4;
+        }
+        currentPos += width * 4;
+
+        let reachLeft = false;
+        let reachRight = false;
+
+        while (y < height && matchStartColor(currentPos)) {
+          data[currentPos] = targetColor[0];
+          data[currentPos + 1] = targetColor[1];
+          data[currentPos + 2] = targetColor[2];
+          data[currentPos + 3] = 255;
+
+          if (x > 0) {
+            if (matchStartColor(currentPos - 4)) {
+              if (!reachLeft) {
+                pixelStack.push([x - 1, y]);
+                reachLeft = true;
+              }
+            } else if (reachLeft) {
+              reachLeft = false;
+            }
+          }
+
+          if (x < width - 1) {
+            if (matchStartColor(currentPos + 4)) {
+              if (!reachRight) {
+                pixelStack.push([x + 1, y]);
+                reachRight = true;
+              }
+            } else if (reachRight) {
+              reachRight = false;
+            }
+          }
+
+          currentPos += width * 4;
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    // --- PEERJS REAL-TIME CONNECTION HELPERS ---
+    function sendPeerData(payload) {
+      if (dataChannel && dataChannel.open) {
+        try { dataChannel.send(JSON.stringify(payload)); } catch (e) {}
+      }
+    }
+
+    function setupDataConnection(conn) {
+      dataChannel = conn;
+
+      conn.on('open', () => {
+        // Guest: Do NOT redirect here yet — wait for HANDSHAKE from host to confirm acceptance
+        // Host: show connected status immediately (host is already on canvas)
+        if (userRole === 'host') {
+          clearTimeout(joinTimeoutTimer);
+          rtcStatus = 'connected';
+          statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+          statusText.innerText = '2/2 Connected';
+          playAudioTone('join');
+          showToast('🎉 Partner connected! Ready to doodle.', 'success');
+
+          sendPeerData({ type: 'HANDSHAKE', name: displayName });
+          if (canvas) {
+            sendPeerData({ type: 'SYNC_STATE', dataUrl: canvas.toDataURL() });
+            sendPeerData({ type: 'GRID_CHANGE', grid: currentGrid });
+          }
+        } else {
+          // Guest: send our name to host — host will reply with HANDSHAKE if accepted
+          sendPeerData({ type: 'HANDSHAKE', name: displayName });
+        }
+      });
+
+      conn.on('data', (raw) => {
+        try {
+          const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          handleIncomingPeerData(data);
+        } catch (e) {}
+      });
+
+      conn.on('close', () => {
+        rtcStatus = 'disconnected';
+        statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+        statusText.innerText = '1/2 Waiting';
+        peerCursorEl.classList.add('hidden');
+        playAudioTone('leave');
+        showToast('⚠️ Partner disconnected.', 'warn');
+      });
+
+      conn.on('error', (err) => {
+        console.error('DataConnection error:', err);
+        showToast('Connection error. Please try again.', 'warn');
+      });
+    }
+
+    let joinTimeoutTimer = null;
+
+    function setJoinButtonLoading(isLoading) {
+      if (isLoading) {
+        btnJoinRoom.disabled = true;
+        btnJoinRoom.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Connecting to Room...</span>`;
+      } else {
+        btnJoinRoom.disabled = false;
+        btnJoinRoom.innerHTML = `<i data-lucide="users" class="w-4 h-4"></i><span>Join Room</span>`;
+      }
+      lucide.createIcons();
+    }
+
+    // (setupDataConnection above replaced setupDataChannelEvents)
+
+    function handleIncomingPeerData(data) {
+      const rect = canvas.getBoundingClientRect();
+
+      switch (data.type) {
+        case 'HANDSHAKE':
+          peerName = data.name;
+          peerCursorName.innerText = peerName;
+
+          // Guest: HANDSHAKE from host = accepted! Now redirect to canvas.
+          if (userRole === 'guest' && appScreen.classList.contains('hidden')) {
+            clearTimeout(joinTimeoutTimer);
+            setJoinButtonLoading(false);
+            rtcStatus = 'connected';
+            statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+            statusText.innerText = '2/2 Connected';
+            playAudioTone('join');
+            lobbyScreen.classList.add('hidden');
+            appScreen.classList.remove('hidden');
+            resizeCanvas();
+            showToast('🎉 Connected! Ready to doodle.', 'success');
+
+            // Send our HANDSHAKE back so host knows we're ready
+            sendPeerData({ type: 'HANDSHAKE_ACK', name: displayName });
+          }
+          break;
+
+        case 'HANDSHAKE_ACK':
+          // Host receives this when guest is fully on canvas
+          peerName = data.name;
+          peerCursorName.innerText = peerName;
+          break;
+
+        case 'DUPLICATE_NAME':
+          // Guest received rejection — stay on lobby, show friendly error
+          clearTimeout(joinTimeoutTimer);
+          setJoinButtonLoading(false);
+          userRole = null;
+          if (myPeer && !myPeer.destroyed) myPeer.destroy();
+          showToast(`❌ "${displayName}" பெயர் Host-ஐ போல உள்ளது! வேறு nickname தேர்வு செய்க.`, 'warn');
+          inputDisplayName.focus();
+          inputDisplayName.classList.add('border-rose-500', 'ring-2', 'ring-rose-500/40');
+          setTimeout(() => inputDisplayName.classList.remove('border-rose-500', 'ring-2', 'ring-rose-500/40'), 3500);
+          break;
+
+        case 'DRAW_START':
+          ctx.beginPath();
+          if (data.isEraser) {
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.lineWidth = data.size;
+            ctx.globalAlpha = 1.0;
+          } else {
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.strokeStyle = data.color;
+            ctx.lineWidth = data.size;
+            ctx.globalAlpha = data.opacity;
+          }
+          ctx.moveTo(data.x * rect.width, data.y * rect.height);
+          break;
+
+        case 'DRAW_MOVE':
+          ctx.lineTo(data.x * rect.width, data.y * rect.height);
+          ctx.stroke();
+          break;
+
+        case 'DRAW_END':
+          ctx.closePath();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1.0;
+          saveCanvasState();
+          break;
+
+        case 'CURSOR':
+          peerCursorEl.classList.remove('hidden');
+          peerCursorEl.style.left = `${data.x * rect.width}px`;
+          peerCursorEl.style.top = `${data.y * rect.height}px`;
+          break;
+
+        case 'CLEAR':
+          clearCanvas(false);
+          break;
+
+        case 'SYNC_STATE':
+          loadCanvasFromDataUrl(data.dataUrl);
+          break;
+
+        case 'GRID_CHANGE':
+          setCanvasGrid(data.grid, false);
+          break;
+
+        case 'CHAT':
+          appendChatMessage(data.message);
+          if (sheetBackdrop.classList.contains('hidden')) {
+            unreadChatCount++;
+            unreadBadge.innerText = unreadChatCount;
+            unreadBadge.classList.remove('hidden');
+          }
+          break;
+      }
+    }
+
+    // --- CREATE ROOM (HOST) via PeerJS ---
+    btnCreateRoom.addEventListener('click', () => {
+      const enteredName = inputDisplayName.value.trim();
+      if (!enteredName) {
+        showToast('Please enter your nickname first.', 'warn');
+        inputDisplayName.focus();
+        return;
+      }
+      displayName = enteredName;
+      sessionStorage.setItem('doodle_session_name', displayName);
+
+      triggerHaptic(20);
+      const code = generate12CharRoomCode();
+      const cleanId = normalizeCode(code); // e.g. "ABCD1234EFGH"
+
+      // Destroy old peer if any
+      if (myPeer && !myPeer.destroyed) myPeer.destroy();
+
+      // Host PeerJS ID = room code (uppercase, no dashes)
+      myPeer = new Peer(cleanId.toLowerCase(), {
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' }
+          ]
+        }
+      });
+
+      myPeer.on('error', (err) => {
+        console.error('PeerJS Host error:', err);
+        if (err.type === 'unavailable-id') {
+          showToast('❌ Room code already taken. Generating new code...', 'warn');
+          btnCreateRoom.click(); // auto-retry with new code
+        } else {
+          showToast(`Connection error: ${err.type}`, 'warn');
+        }
+      });
+
+      myPeer.on('open', (id) => {
+        // Now Host is registered — show the room screen
+        userRole = 'host';
+        activeRoomId = cleanId;
+        badgeRoomCode.innerText = code;
+        lobbyScreen.classList.add('hidden');
+        appScreen.classList.remove('hidden');
+        resizeCanvas();
+        showToast(`✅ Room Created! Code: ${code}`, 'success');
+      });
+
+      // Host listens for guest connections
+      myPeer.on('connection', (conn) => {
+        const incomingName = conn.metadata?.name || 'Guest';
+        const incomingNameLower = incomingName.trim().toLowerCase();
+        const hostNameLower = displayName.trim().toLowerCase();
+
+        // Bug Fix #2: Block duplicate usernames
+        if (incomingNameLower === hostNameLower) {
+          conn.on('open', () => {
+            conn.send(JSON.stringify({ type: 'DUPLICATE_NAME' }));
+            setTimeout(() => conn.close(), 500);
+          });
+          return;
+        }
+
+        // Bug Fix: Only allow 1 guest (2 users max)
+        if (rtcStatus === 'connected') {
+          conn.on('open', () => {
+            conn.send(JSON.stringify({ type: 'ROOM_FULL' }));
+            setTimeout(() => conn.close(), 500);
+          });
+          return;
+        }
+
+        guestConn = conn;
+        peerName = incomingName;
+        peerCursorName.innerText = peerName;
+        setupDataConnection(conn);
+      });
+    });
+
+    // --- JOIN ROOM (GUEST) via PeerJS ---
+    btnJoinRoom.addEventListener('click', () => {
+      const enteredName = inputDisplayName.value.trim();
+      if (!enteredName) {
+        showToast('Please enter your nickname first.', 'warn');
+        inputDisplayName.focus();
+        return;
+      }
+      displayName = enteredName;
+      sessionStorage.setItem('doodle_session_name', displayName);
+
+      const codeToJoin = inputRoomCode.value.trim();
+      const cleanId = normalizeCode(codeToJoin);
+
+      if (cleanId.length < 12) {
+        showToast('Please enter a valid 12-character code.', 'warn');
+        inputRoomCode.focus();
+        return;
+      }
+
+      triggerHaptic(20);
+
+      // Bug Fix #3: Show loading state, DO NOT redirect to canvas yet!
+      setJoinButtonLoading(true);
+      showToast('Connecting to room...', 'info');
+
+      // Set partial state — lobby still visible
+      userRole = 'guest';
+      activeRoomId = cleanId;
+      badgeRoomCode.innerText = codeToJoin;
+
+      // Clean up any old peer
+      if (myPeer && !myPeer.destroyed) myPeer.destroy();
+      clearTimeout(joinTimeoutTimer);
+
+      // Guest uses random PeerJS ID
+      myPeer = new Peer(undefined, {
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' }
+          ]
+        }
+      });
+
+      myPeer.on('error', (err) => {
+        console.error('PeerJS Guest error:', err);
+        setJoinButtonLoading(false);
+        showToast(`❌ ${err.type === 'peer-unavailable' ? 'Host not found. Check room code.' : 'Connection failed: ' + err.type}`, 'warn');
+        userRole = null;
+      });
+
+      myPeer.on('open', () => {
+        // Now connect to the Host's PeerID (= room code lowercase)
+        hostConn = myPeer.connect(cleanId.toLowerCase(), {
+          reliable: true,
+          metadata: { name: displayName }
+        });
+
+        // 15s timeout — if dc.open never fires, show error
+        joinTimeoutTimer = setTimeout(() => {
+          if (rtcStatus !== 'connected') {
+            setJoinButtonLoading(false);
+            showToast('❌ Host not responding or invalid room code.', 'warn');
+            if (myPeer && !myPeer.destroyed) myPeer.destroy();
+            userRole = null;
+          }
+        }, 15000);
+
+        setupDataConnection(hostConn);
+
+        // Handle special rejection messages from host
+        hostConn.on('data', (raw) => {
+          try {
+            const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (msg.type === 'DUPLICATE_NAME') {
+              clearTimeout(joinTimeoutTimer);
+              setJoinButtonLoading(false);
+              userRole = null;
+              showToast(`❌ Nickname "${displayName}" already used by Host! Choose a different name.`, 'warn');
+              inputDisplayName.focus();
+              inputDisplayName.classList.add('border-rose-500', 'ring-2', 'ring-rose-500/40');
+              setTimeout(() => inputDisplayName.classList.remove('border-rose-500', 'ring-2', 'ring-rose-500/40'), 3500);
+              if (myPeer && !myPeer.destroyed) myPeer.destroy();
+            } else if (msg.type === 'ROOM_FULL') {
+              clearTimeout(joinTimeoutTimer);
+              setJoinButtonLoading(false);
+              userRole = null;
+              showToast('❌ Room is FULL! Only 2 users allowed.', 'warn');
+              if (myPeer && !myPeer.destroyed) myPeer.destroy();
+            }
+          } catch (e) {}
+        });
+      });
+    });
+
+    function setUserRole(role, roomId, formattedCode) {
+      userRole = role;
+      activeRoomId = roomId;
+      badgeRoomCode.innerText = formattedCode;
+
+      lobbyScreen.classList.add('hidden');
+      appScreen.classList.remove('hidden');
+      resizeCanvas();
+    }
+
+    function handleLeaveRoom() {
+      triggerHaptic(20);
+      clearTimeout(joinTimeoutTimer);
+      setJoinButtonLoading(false);
+      if (dataChannel) { try { dataChannel.close(); } catch(e){} }
+      if (myPeer && !myPeer.destroyed) myPeer.destroy();
+      if (localAudioStream) {
+        localAudioStream.getTracks().forEach(t => t.stop());
+      }
+
+      dataChannel = null;
+      myPeer = null;
+      guestConn = null;
+      hostConn = null;
+      activeRoomId = null;
+      userRole = null;
+      rtcStatus = 'idle';
+      isMicOn = false;
+      peerCursorEl.classList.add('hidden');
+      statusDot.className = 'w-2 h-2 rounded-full bg-zinc-500';
+      statusText.innerText = '1/2 Waiting';
+      
+      appScreen.classList.add('hidden');
+      lobbyScreen.classList.remove('hidden');
+      sheetBackdrop.classList.add('hidden');
+      showToast('Left room.', 'info');
+    }
+
+    // Voice Toggle
+    btnMicToggle.addEventListener('click', async () => {
+      triggerHaptic(15);
+      if (!isMicOn) {
+        try {
+          localAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          isMicOn = true;
+          btnMicToggle.className = 'p-2 rounded-full border border-emerald-500/50 bg-emerald-600/20 text-emerald-400 animate-pulse';
+          iconMic.setAttribute('data-lucide', 'mic');
+          lucide.createIcons();
+          showToast('🎙️ Microphone enabled', 'success');
+
+          // Note: Audio track via PeerJS call() can be added here if needed
+        } catch (e) {
+          showToast('Mic permission denied.', 'warn');
+        }
+      } else {
+        if (localAudioStream) {
+          localAudioStream.getTracks().forEach(t => t.stop());
+        }
+        isMicOn = false;
+        btnMicToggle.className = 'p-2 rounded-full border border-zinc-700/80 bg-zinc-800 text-zinc-300';
+        iconMic.setAttribute('data-lucide', 'mic-off');
+        lucide.createIcons();
+        showToast('🎙️ Microphone muted', 'info');
+      }
+    });
+
+    // Copy Code
+    btnCopyCode.addEventListener('click', () => {
+      navigator.clipboard.writeText(badgeRoomCode.innerText);
+      showToast('12-Char Code Copied!', 'success');
+    });
+
+    btnLeaveRoom.addEventListener('click', handleLeaveRoom);
+
+    // --- BOTTOM SHEETS UI LOGIC ---
+    const sheetTools = document.getElementById('sheet-content-tools');
+    const sheetColors = document.getElementById('sheet-content-colors');
+    const sheetBrush = document.getElementById('sheet-content-brush');
+    const sheetChat = document.getElementById('sheet-content-chat');
+
+    function openSheet(targetSheet) {
+      triggerHaptic(10);
+      sheetTools.classList.add('hidden');
+      sheetColors.classList.add('hidden');
+      sheetBrush.classList.add('hidden');
+      sheetChat.classList.add('hidden');
+
+      targetSheet.classList.remove('hidden');
+      sheetBackdrop.classList.remove('hidden');
+    }
+
+    document.getElementById('btn-sheet-tools').addEventListener('click', () => openSheet(sheetTools));
+    document.getElementById('btn-sheet-colors').addEventListener('click', () => openSheet(sheetColors));
+    document.getElementById('btn-sheet-brush').addEventListener('click', () => openSheet(sheetBrush));
+    btnChatToggle.addEventListener('click', () => {
+      openSheet(sheetChat);
+      unreadChatCount = 0;
+      unreadBadge.classList.add('hidden');
+    });
+
+    btnCloseSheet.addEventListener('click', () => sheetBackdrop.classList.add('hidden'));
+
+    // Quick Eraser & Tool UI Updates
+    const btnQuickEraser = document.getElementById('btn-quick-eraser');
+    let previousDrawingTool = 'pencil';
+
+    function updateToolUI(tool) {
+      currentTool = tool;
+      if (btnQuickEraser) {
+        if (currentTool === 'eraser') {
+          btnQuickEraser.className = 'p-3 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40 active:scale-95 transition-all shadow-sm';
+        } else {
+          previousDrawingTool = currentTool;
+          btnQuickEraser.className = 'p-3 rounded-full text-zinc-400 hover:text-zinc-200 active:scale-95 transition-all';
+        }
+      }
+
+      activeToolIcon.setAttribute('data-lucide', 
+        currentTool === 'pencil' ? 'pencil' :
+        currentTool === 'brush' ? 'paintbrush' :
+        currentTool === 'highlighter' ? 'sparkles' :
+        currentTool === 'eraser' ? 'eraser' :
+        currentTool === 'fill' ? 'paint-bucket' :
+        currentTool === 'line' ? 'minus' :
+        currentTool === 'arrow' ? 'move-up-right' :
+        currentTool === 'rect' ? 'square' :
+        currentTool === 'circle' ? 'circle' :
+        currentTool === 'star' ? 'star' : 'pencil'
+      );
+      lucide.createIcons();
+
+      document.querySelectorAll('.tool-btn').forEach(b => {
+        if (b.dataset.tool === currentTool) {
+          b.className = 'tool-btn flex flex-col items-center justify-center p-3 rounded-2xl border bg-amber-500 border-amber-400 text-white shadow-md shadow-orange-500/20 transition-all';
+        } else {
+          b.className = 'tool-btn flex flex-col items-center justify-center p-3 rounded-2xl border bg-zinc-800/60 border-zinc-700/50 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-all';
+        }
+      });
+    }
+
+    if (btnQuickEraser) {
+      btnQuickEraser.addEventListener('click', () => {
+        triggerHaptic(15);
+        if (currentTool === 'eraser') {
+          updateToolUI(previousDrawingTool || 'pencil');
+        } else {
+          previousDrawingTool = currentTool;
+          updateToolUI('eraser');
+        }
+      });
+    }
+
+    // Tool Selection from sheet
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        updateToolUI(btn.dataset.tool);
+        sheetBackdrop.classList.add('hidden');
+      });
+    });
+
+    // Color Swatches
+    document.querySelectorAll('.color-swatch-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentColor = btn.dataset.color;
+        activeColorSwatch.style.backgroundColor = currentColor;
+        sheetBackdrop.classList.add('hidden');
+      });
+    });
+
+    document.getElementById('input-custom-color').addEventListener('change', (e) => {
+      currentColor = e.target.value;
+      activeColorSwatch.style.backgroundColor = currentColor;
+    });
+
+    // Brush Sliders
+    const inputBrushSize = document.getElementById('input-brush-size');
+    const brushSizeVal = document.getElementById('brush-size-val');
+    inputBrushSize.addEventListener('input', (e) => {
+      currentBrushSize = Number(e.target.value);
+      brushSizeVal.innerText = `${currentBrushSize}px`;
+    });
+
+    const inputBrushOpacity = document.getElementById('input-brush-opacity');
+    const brushOpacityVal = document.getElementById('brush-opacity-val');
+    inputBrushOpacity.addEventListener('input', (e) => {
+      currentOpacity = Number(e.target.value);
+      brushOpacityVal.innerText = `${Math.round(currentOpacity * 100)}%`;
+    });
+
+    // Canvas Grid Patterns
+    function setCanvasGrid(grid, sync = true) {
+      currentGrid = grid;
+      gridOverlay.className = `absolute inset-0 w-full h-full pointer-events-none transition-all duration-200 pattern-${currentGrid}`;
+      if (currentGrid === 'dark') {
+        canvasContainer.style.backgroundColor = '#09090b';
+      } else {
+        canvasContainer.style.backgroundColor = '#ffffff';
+      }
+      document.querySelectorAll('.grid-btn').forEach(b => {
+        if (b.dataset.grid === currentGrid) {
+          b.className = 'grid-btn py-2 text-xs rounded-xl border font-bold bg-amber-500 border-amber-400 text-white shadow-md shadow-orange-500/20 transition-all';
+        } else {
+          b.className = 'grid-btn py-2 text-xs rounded-xl border font-bold bg-zinc-800 border-zinc-700 text-zinc-300 hover:bg-zinc-700/80 transition-all';
+        }
+      });
+      if (sync) {
+        sendPeerData({ type: 'GRID_CHANGE', grid: currentGrid });
+      }
+    }
+
+    document.querySelectorAll('.grid-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        triggerHaptic(10);
+        setCanvasGrid(btn.dataset.grid, true);
+      });
+    });
+
+    // Toolbar Buttons
+    document.getElementById('btn-undo').addEventListener('click', handleUndo);
+    document.getElementById('btn-redo').addEventListener('click', handleRedo);
+    document.getElementById('btn-clear').addEventListener('click', () => clearCanvas(true));
+    document.getElementById('btn-export').addEventListener('click', () => {
+      triggerHaptic(15);
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = canvas.width;
+      exportCanvas.height = canvas.height;
+      const exportCtx = exportCanvas.getContext('2d');
+      
+      // Fill background based on current grid pattern
+      exportCtx.fillStyle = currentGrid === 'dark' ? '#09090b' : '#ffffff';
+      exportCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+      
+      // Draw canvas drawing content on top
+      exportCtx.drawImage(canvas, 0, 0);
+      
+      const link = document.createElement('a');
+      link.download = `doodle_${activeRoomId || 'canvas'}.png`;
+      link.href = exportCanvas.toDataURL('image/png');
+      link.click();
+      showToast('Saved to camera roll!', 'success');
+    });
+
+    // Chat Form Submit
+    const chatForm = document.getElementById('chat-form');
+    const chatInput = document.getElementById('chat-input');
+    const chatMsgContainer = document.getElementById('chat-msg-container');
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const txt = chatInput.value.trim();
+      if (!txt) return;
+
+      const msg = {
+        id: Date.now(),
+        sender: displayName,
+        text: txt,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+
+      appendChatMessage(msg);
+      sendPeerData({ type: 'CHAT', message: msg });
+      chatInput.value = '';
+    });
+
+    function appendChatMessage(msg) {
+      if (chatMsgContainer.children.length === 1 && chatMsgContainer.children[0].innerText.includes('No messages')) {
+        chatMsgContainer.innerHTML = '';
+      }
+
+      const isMe = msg.sender === displayName;
+      const wrap = document.createElement('div');
+      wrap.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'}`;
+      wrap.innerHTML = `
+        <span class="text-[9px] text-zinc-500 mb-0.5 font-medium">${msg.sender} • ${msg.time}</span>
+        <div class="px-3 py-2 rounded-2xl text-xs max-w-[85%] break-words ${
+          isMe ? 'bg-gradient-to-r from-amber-500 to-orange-600 text-white rounded-tr-none shadow-sm' : 'bg-zinc-800 text-zinc-200 border border-zinc-700/80'
+        }">${msg.text}</div>
+      `;
+
+      chatMsgContainer.appendChild(wrap);
+      chatMsgContainer.scrollTop = chatMsgContainer.scrollHeight;
+    }
+  </script>
+
+</body>
+</html>
