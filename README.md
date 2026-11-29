@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="https://api.iconify.design/lucide:palette.svg?color=%23f59e0b&width=48&height=48" alt="Pro Doodle Icon" /><br/>
+  <img src="./logo.svg" width="64" height="64" alt="Pro Doodle Icon" /><br/>
   Pro Doodle Live
 </h1>
 
@@ -54,30 +54,23 @@
 ### 🎨 Drawing Tools
 | Tool | Icon | Description |
 |---|---|---|
-| **Pencil** | ✏️ | Classic freehand drawing |
-| **Brush** | 🖌️ | Smooth paintbrush strokes |
+| **Pencil** | ✏️ | Crisp freehand drawing |
+| **Brush** | 🖌️ | Smooth thick paintbrush strokes |
 | **Highlighter** | 🖊️ | Semi-transparent highlight overlay |
 | **Eraser** | 🧹 | Destination-out pixel eraser |
-| **Fill Bucket** | 🪣 | Flood-fill any closed area |
-| **Line** | ➖ | Straight line tool |
-| **Arrow** | ➡️ | Directional arrow |
-| **Rectangle** | ▭ | Draw boxes and frames |
-| **Circle** | ⭕ | Draw circles and ellipses |
-| **Star** | ⭐ | Five-pointed star shape |
+| **Fill Bucket** | 🪣 | HiDPI-accurate flood fill with edge tolerance |
+| **Text Tool** | 🔤 | Click anywhere to place synced typography |
+| **Eyedropper** | 💧 | Sample any color directly from the canvas |
+| **Laser Pointer** | 🔴 | Fading glowing pointer synced live (no marks left) |
+| **Shapes** | ▭ | Line, Arrow, Rectangle, Circle, Star (Outline or Filled) |
 
-### 🖼️ Canvas Options
-- **Grid Patterns:** None / Grid / Dots / Dark mode canvas
-- **Brush Size:** 1–50px adjustable slider
-- **Opacity Control:** 10%–100% brush transparency
-- **30+ Color Swatches** + custom color picker
-- **Undo / Redo** (25-step history)
-- **Clear Canvas** with partner sync
-- **Export as PNG** with background preserved
-
-### 💬 Communication
-- **In-App Chat** — real-time messaging with toast notifications
-- **Unread Badge** — message count badge on chat button
-- **Partner Cursor** — see where your partner is drawing, live
+### 🖼️ Studio & Connection Features
+- **Canvas Paper:** Plain / Grid / Dots / Ruled / Blueprint / Dark studio
+- **Symmetry Mirror:** Horizontal mirror drawing with live guide line
+- **Zoom & Pan:** Wheel zoom (50%–300%) + `Space + Drag` pan
+- **Live Indicators:** Real-time latency (`ms`) + signal bars, partner cursor with tool badge, live `"drawing..."` / `"pointing..."` / `"typing..."` status, mic active indicator
+- **Stable Sync:** Multi-STUN ICE config, 3s `PING`/`PONG` heartbeat, signaling auto-reconnect, isolated concurrent strokes, and real-time PeerJS voice calls
+- **Export & Share:** 1-Click Invite URL (`?join=...`), PNG download, Copy Image to clipboard, Live Emoji Reactions, and Solo Studio mode
 
 ---
 
@@ -86,9 +79,9 @@
 ### Option 1 — Open Directly (Zero Setup)
 ```bash
 # Just open in any modern browser
-open pro_doodle.html
+open index.html
 ```
-> No server, no install, no build step. Works offline for solo use.
+> No server, no install, no build step. Works offline in Solo Studio mode.
 
 ### Option 2 — Serve Locally (for LAN Testing)
 ```bash
@@ -98,13 +91,13 @@ python -m http.server 8080
 # Using Node.js
 npx serve .
 ```
-Then open `http://localhost:8080/pro_doodle.html`
+Then open `http://localhost:8080/`
 
 ### Option 3 — Deploy (for Cross-Device / Internet Use)
-Host `pro_doodle.html` on any static host:
+Host `index.html` and `logo.svg` on any static host:
 - **GitHub Pages** — free, instant
 - **Netlify / Vercel** — drag & drop deploy
-- **Any web server** — copy the file and it works
+- **Any web server** — copy the files and it works
 
 > ⚠️ **HTTPS required** for cross-device connections (PeerJS WebRTC needs a secure context).
 
@@ -113,18 +106,17 @@ Host `pro_doodle.html` on any static host:
 ## 🎮 How to Use
 
 ### Creating a Room
-1. Open `pro_doodle.html` in your browser
-2. Enter your **Nickname**
-3. Click **Create Room** → A 12-char code like `ABCD-1234-EFGH` appears
-4. Share this code with your drawing partner
-5. Wait for them to join — you'll see **"2/2 Connected"** ✅
+1. Open `index.html` in your browser
+2. Enter your **Nickname** (or click **Shuffle**)
+3. Click **Create Private Room** → A 12-char code like `ABCD-1234-EFGH` appears
+4. Share the code or click **Invite** to copy the 1-click `?join=...` link
+5. Wait for them to join — you'll see **"2/2 • Partner"** + live ping ✅
 
 ### Joining a Room
-1. Open `pro_doodle.html` in your browser
+1. Open `index.html` in your browser (or open the shared Invite Link directly)
 2. Enter your **Nickname** (must differ from the host's!)
 3. Paste the room code in **"Enter Room Code"** field
-4. Click **Join Room** → spinner shows while connecting
-5. Canvas opens automatically once connected ✅
+4. Click **Join Room** → connects automatically once verified ✅
 
 ---
 
@@ -174,11 +166,12 @@ Host `pro_doodle.html` on any static host:
 
 ```
 Pro-Doodle/
-├── pro_doodle.html        # 🎯 Single-file app (everything included)
+├── index.html             # 🎯 Single-file studio app
+├── logo.svg               # 🎨 Vector studio emblem & favicon
 ├── screenshot_lobby.jpg   # 📸 Lobby screen screenshot
 ├── screenshot_canvas.jpg  # 📸 Drawing canvas screenshot
 ├── screenshot_tools.jpg   # 📸 Tools panel screenshot
-└── README.md              # 📖 This file
+└── README.md              # 📖 Documentation
 ```
 
 ---

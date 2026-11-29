@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="8" y1="8" x2="88" y2="88" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#18181b"/>
+      <stop offset="100%" stop-color="#09090b"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="20" y1="20" x2="76" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+    <linearGradient id="strokeGrad" x1="22" y1="68" x2="74" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#fb923c"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="88" height="88" rx="24" fill="url(#bgGrad)" stroke="#27272a" stroke-width="2"/>
+  <path d="M24 64C30 50 40 42 52 38" stroke="url(#strokeGrad)" stroke-width="5" stroke-linecap="round" stroke-opacity="0.35"/>
+  <path d="M48 22C33.64 22 22 33.64 22 48C22 62.36 33.64 74 48 74C52.42 74 56 70.42 56 66C56 63.92 55.2 62.02 53.9 60.6C52.66 59.24 52 57.66 52 56C52 51.58 55.58 48 60 48H65C70.52 48 74 43.52 74 38C74 28.88 62.36 22 48 22Z" stroke="url(#accentGrad)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="35" cy="46" r="3.5" fill="#fbbf24"/>
+  <circle cx="42" cy="34" r="3.5" fill="#f97316"/>
+  <circle cx="57" cy="34" r="3.5" fill="#10b981"/>
+  <circle cx="64" cy="41" r="3" fill="#38bdf8"/>
+</svg>
