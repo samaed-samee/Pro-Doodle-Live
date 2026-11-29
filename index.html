@@ -217,7 +217,7 @@
       </div>
       <span id="sdk-status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#16161c]/90 border border-white/10 text-[11px] font-medium text-emerald-400 shadow-sm">
         <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-        <span id="sdk-status-text">WebRTC Ready</span>
+        <span id="sdk-status-text">Live Sync Ready</span>
       </span>
     </div>
 
@@ -317,7 +317,7 @@
 
     <!-- Footer Features -->
     <div class="w-full max-w-md mx-auto text-center pb-1 text-[11px] text-zinc-500 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-      <span class="text-zinc-400 font-medium">P2P Encrypted Sync</span>
+      <span class="text-zinc-400 font-medium">Private Live Room</span>
       <span>•</span>
       <span>Voice Call</span>
       <span>•</span>
@@ -364,8 +364,8 @@
           <span id="status-text" class="max-w-[115px] sm:max-w-none truncate">1/2 Waiting</span>
         </div>
 
-        <!-- Live Ping / Signal Bars -->
-        <div id="ping-pill" class="hidden items-center gap-1.5 px-2 py-1 rounded-full bg-[#1a1a22] border border-white/10 text-[10px] font-mono text-zinc-300" title="Peer-to-Peer Latency">
+        <!-- Live Connection Speed & Signal Bars -->
+        <div id="ping-pill" class="hidden items-center gap-1.5 px-2 py-1 rounded-full bg-[#1a1a22] border border-white/10 text-[10px] font-mono text-zinc-300" title="Connection Speed">
           <div id="signal-bars" class="flex items-end gap-[2px] h-2.5">
             <span class="w-[2.5px] h-1 rounded-full bg-emerald-400"></span>
             <span class="w-[2.5px] h-1.5 rounded-full bg-emerald-400"></span>
@@ -761,6 +761,31 @@
       </div>
     </div>
 
+    <!-- LEAVE ROOM CONFIRMATION DIALOG -->
+    <div id="leave-confirm-modal" class="hidden anim-backdrop fixed inset-0 bg-black/65 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+      <div class="anim-sheet-panel w-full max-w-sm bg-[#14141a] border border-white/10 rounded-3xl p-6 shadow-2xl ring-1 ring-inset ring-white/5 space-y-5">
+        <div class="flex items-start gap-3.5">
+          <div class="p-2.5 rounded-2xl bg-rose-500/15 border border-rose-500/25 text-rose-400 shrink-0">
+            <i data-lucide="log-out" class="w-5 h-5"></i>
+          </div>
+          <div class="space-y-1">
+            <h3 id="leave-confirm-title" class="text-base font-bold text-white">Leave this room?</h3>
+            <p id="leave-confirm-desc" class="text-xs text-zinc-400 leading-relaxed">
+              You will leave the live studio and return to the lobby.
+            </p>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="btn-leave-cancel" type="button" class="studio-btn py-2.5 px-4 rounded-2xl bg-[#1e1e26] hover:bg-[#272732] border border-white/10 text-xs font-semibold text-zinc-200">
+            Stay Here
+          </button>
+          <button id="btn-leave-confirm" type="button" class="studio-btn py-2.5 px-4 rounded-2xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white shadow-lg shadow-rose-600/25">
+            Yes, Leave
+          </button>
+        </div>
+      </div>
+    </div>
+
   </div>
 
   <script>
@@ -931,8 +956,47 @@
     const btnQuickLaser = document.getElementById('btn-quick-laser');
 
     // =========================================================================
-    // 3. INITIALIZATION & NETWORK MONITORING
+    // 3. INITIALIZATION, SESSION PERSISTENCE & NETWORK MONITORING
     // =========================================================================
+    const SESSION_KEY = 'doodle_active_session';
+    const CANVAS_KEY = 'doodle_saved_canvas';
+    let hostRestoreRetries = 0;
+    let guestRestoreRetries = 0;
+
+    function saveActiveSession() {
+      if (!userRole) return;
+      try {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+          role: userRole,
+          roomId: activeRoomId,
+          formattedCode: formattedRoomCode,
+          displayName,
+          grid: currentGrid
+        }));
+      } catch (e) {}
+    }
+
+    function saveCanvasSnapshotToStorage() {
+      if (!canvas || !userRole) return;
+      try {
+        sessionStorage.setItem(CANVAS_KEY, canvas.toDataURL());
+      } catch (e) {}
+    }
+
+    function clearActiveSession() {
+      try {
+        sessionStorage.removeItem(SESSION_KEY);
+        sessionStorage.removeItem(CANVAS_KEY);
+      } catch (e) {}
+    }
+
+    window.addEventListener('beforeunload', () => {
+      if (userRole) {
+        saveActiveSession();
+        saveCanvasSnapshotToStorage();
+      }
+    });
+
     window.addEventListener('DOMContentLoaded', () => {
       inputDisplayName.value = displayName;
       lucide.createIcons();
@@ -943,9 +1007,20 @@
       checkEnvironmentReadiness();
       startAnimationLoop();
 
-      // Auto-join via ?join=XXXX-XXXX-XXXX invite URL
       const urlParams = new URLSearchParams(window.location.search);
       const autoJoin = urlParams.get('join');
+      let savedSession = null;
+      try {
+        savedSession = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+      } catch (e) {}
+
+      // Restore active room after page refresh (unless ?join= points to a different room)
+      const autoJoinNorm = autoJoin ? normalizeCode(autoJoin) : '';
+      if (savedSession && savedSession.role && (!autoJoinNorm || autoJoinNorm === savedSession.roomId)) {
+        restoreSavedSession(savedSession);
+        return;
+      }
+
       if (autoJoin) {
         inputRoomCode.value = formatRoomCodeInput(autoJoin);
         updateCodeProgress();
@@ -953,10 +1028,43 @@
       }
     });
 
+    function restoreSavedSession(session) {
+      if (session.displayName) {
+        displayName = session.displayName;
+        inputDisplayName.value = displayName;
+      }
+      const savedCanvas = sessionStorage.getItem(CANVAS_KEY);
+      if (session.grid) setCanvasGrid(session.grid, false);
+
+      const restoreCanvas = () => {
+        if (savedCanvas) {
+          loadCanvasFromDataUrl(savedCanvas, true);
+        }
+      };
+
+      if (session.role === 'solo') {
+        rtcStatus = 'solo';
+        enterWorkspace('solo', 'SOLO', 'SOLO-STUDIO');
+        updateConnectionBadge('solo', 'Solo Studio');
+        restoreCanvas();
+        showToast('Solo Studio restored!', 'info');
+      } else if (session.role === 'host' && session.roomId) {
+        enterWorkspace('host', session.roomId, session.formattedCode || formatRoomCodeInput(session.roomId));
+        restoreCanvas();
+        updateConnectionBadge('reconnecting', 'Reopening room...');
+        startHostSession(session.roomId, session.formattedCode || formatRoomCodeInput(session.roomId), true);
+      } else if (session.role === 'guest' && session.roomId) {
+        enterWorkspace('guest', session.roomId, session.formattedCode || formatRoomCodeInput(session.roomId));
+        restoreCanvas();
+        updateConnectionBadge('reconnecting', 'Rejoining room...');
+        startGuestSession(session.roomId, session.formattedCode || formatRoomCodeInput(session.roomId), true);
+      }
+    }
+
     window.addEventListener('online', () => {
       checkEnvironmentReadiness();
       if (myPeer && myPeer.disconnected && !myPeer.destroyed) {
-        showToast('Network restored — reconnecting...', 'info');
+        showToast('Back online — reconnecting...', 'info');
         myPeer.reconnect();
       }
     });
@@ -977,17 +1085,17 @@
 
     function checkEnvironmentReadiness() {
       const online = navigator.onLine;
-      const hasWebRTC = typeof window.RTCPeerConnection !== 'undefined';
+      const canLiveSync = typeof window.RTCPeerConnection !== 'undefined';
       const hasPeer = typeof window.Peer !== 'undefined';
-      if (online && hasWebRTC && hasPeer) {
+      if (online && canLiveSync && hasPeer) {
         sdkStatusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#16161c]/90 border border-white/10 text-[11px] font-medium text-emerald-400 shadow-sm';
-        sdkStatusText.innerText = 'WebRTC Ready';
+        sdkStatusText.innerText = 'Live Sync Ready';
       } else if (!online) {
         sdkStatusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#16161c]/90 border border-amber-500/30 text-[11px] font-medium text-amber-400 shadow-sm';
-        sdkStatusText.innerText = 'Offline (Solo Ready)';
+        sdkStatusText.innerText = 'Offline • Solo Sketch';
       } else {
         sdkStatusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#16161c]/90 border border-rose-500/30 text-[11px] font-medium text-rose-400 shadow-sm';
-        sdkStatusText.innerText = 'WebRTC Limited';
+        sdkStatusText.innerText = 'Connection Limited';
       }
     }
 
@@ -1162,6 +1270,7 @@
       if (historyStack.length > 30) historyStack.shift();
       historyStep = historyStack.length - 1;
       updateHistoryButtons();
+      saveCanvasSnapshotToStorage();
     }
 
     function updateHistoryButtons() {
@@ -1189,7 +1298,7 @@
       sendPeerData({ type: 'SYNC_STATE', dataUrl });
     }
 
-    function loadCanvasFromDataUrl(dataUrl) {
+    function loadCanvasFromDataUrl(dataUrl, pushToHistory = false) {
       if (!canvas || !ctx || !dataUrl) return;
       const img = new Image();
       img.onload = () => {
@@ -1201,6 +1310,12 @@
         ctx.clearRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
         ctx.restore();
+        if (pushToHistory) {
+          historyStack = [dataUrl];
+          historyStep = 0;
+          updateHistoryButtons();
+          saveCanvasSnapshotToStorage();
+        }
       };
       img.src = dataUrl;
     }
@@ -1726,7 +1841,7 @@
     function attachPeerLifecycleListeners(peer) {
       peer.on('disconnected', () => {
         if (peer.destroyed) return;
-        updateConnectionBadge('reconnecting', 'Signaling...');
+        updateConnectionBadge('reconnecting', 'Reconnecting...');
         if (peerReconnectAttempts < 5) {
           peerReconnectAttempts++;
           setTimeout(() => {
@@ -1942,8 +2057,11 @@
         case 'DUPLICATE_NAME':
           clearTimeout(joinTimeoutTimer);
           setJoinButtonLoading(false);
+          clearActiveSession();
           userRole = null;
           if (myPeer && !myPeer.destroyed) myPeer.destroy();
+          appScreen.classList.add('hidden');
+          lobbyScreen.classList.remove('hidden');
           showToast(`Nickname "${displayName}" is already taken by Host!`, 'warn');
           inputDisplayName.focus();
           inputDisplayName.classList.add('border-rose-500', 'ring-2', 'ring-rose-500/40');
@@ -1953,8 +2071,11 @@
         case 'ROOM_FULL':
           clearTimeout(joinTimeoutTimer);
           setJoinButtonLoading(false);
+          clearActiveSession();
           userRole = null;
           if (myPeer && !myPeer.destroyed) myPeer.destroy();
+          appScreen.classList.add('hidden');
+          lobbyScreen.classList.remove('hidden');
           showToast('Room is full (2/2 artists max).', 'warn');
           break;
 
@@ -2095,23 +2216,10 @@
       appScreen.classList.remove('hidden');
       appScreen.classList.add('anim-screen-in');
       resizeCanvas();
+      saveActiveSession();
     }
 
-    btnCreateRoom.addEventListener('click', () => {
-      const enteredName = inputDisplayName.value.trim();
-      if (!enteredName) {
-        showToast('Please enter your nickname first.', 'warn');
-        inputDisplayName.focus();
-        return;
-      }
-      displayName = enteredName;
-      sessionStorage.setItem('doodle_session_name', displayName);
-      triggerHaptic(15);
-
-      btnCreateRoom.disabled = true;
-      const code = generate12CharRoomCode();
-      const cleanId = normalizeCode(code);
-
+    function startHostSession(cleanId, code, isRestore = false) {
       if (myPeer && !myPeer.destroyed) myPeer.destroy();
       peerReconnectAttempts = 0;
 
@@ -2120,9 +2228,18 @@
 
       myPeer.on('error', (err) => {
         btnCreateRoom.disabled = false;
-        console.error('PeerJS Host error:', err);
+        console.error('Host connection error:', err);
         if (err.type === 'unavailable-id') {
-          btnCreateRoom.click();
+          if (isRestore && hostRestoreRetries < 5) {
+            hostRestoreRetries++;
+            setTimeout(() => startHostSession(cleanId, code, true), 1200);
+          } else if (!isRestore) {
+            const newCode = generate12CharRoomCode();
+            startHostSession(normalizeCode(newCode), newCode, false);
+          } else {
+            showToast('Could not reopen room — create a new room.', 'warn');
+            handleLeaveRoom();
+          }
         } else {
           showToast(`Connection error: ${err.type}`, 'error');
         }
@@ -2130,10 +2247,16 @@
 
       myPeer.on('open', () => {
         btnCreateRoom.disabled = false;
+        hostRestoreRetries = 0;
         rtcStatus = 'waiting';
-        enterWorkspace('host', cleanId, code);
+        if (!isRestore) {
+          enterWorkspace('host', cleanId, code);
+          showToast(`Room Ready! Share code ${code}`, 'success');
+        } else {
+          saveActiveSession();
+          showToast(`Room ${code} restored!`, 'success');
+        }
         updateConnectionBadge('waiting', '1/2 Waiting');
-        showToast(`Room Ready! Share code ${code}`, 'success');
       });
 
       myPeer.on('connection', (conn) => {
@@ -2156,6 +2279,83 @@
         peerCursorName.innerText = peerName;
         setupDataConnection(conn);
       });
+    }
+
+    function startGuestSession(cleanId, formatted, isRestore = false) {
+      userRole = 'guest';
+      activeRoomId = cleanId;
+      formattedRoomCode = formatted;
+      badgeRoomCode.innerText = formatted;
+      saveActiveSession();
+
+      if (myPeer && !myPeer.destroyed) myPeer.destroy();
+      clearTimeout(joinTimeoutTimer);
+      peerReconnectAttempts = 0;
+      reconnectAttempts = 0;
+
+      myPeer = createPeerInstance(undefined);
+      attachPeerLifecycleListeners(myPeer);
+
+      myPeer.on('error', (err) => {
+        console.error('Guest connection error:', err);
+        if (isRestore && err.type === 'peer-unavailable' && guestRestoreRetries < 4) {
+          guestRestoreRetries++;
+          updateConnectionBadge('reconnecting', `Rejoining (${guestRestoreRetries}/4)...`);
+          setTimeout(() => startGuestSession(cleanId, formatted, true), 1500);
+          return;
+        }
+        clearTimeout(joinTimeoutTimer);
+        setJoinButtonLoading(false);
+        if (!isRestore) {
+          clearActiveSession();
+          userRole = null;
+        } else {
+          updateConnectionBadge('waiting', 'Host offline');
+        }
+        showToast(err.type === 'peer-unavailable' ? 'Room not found or host left.' : `Failed: ${err.type}`, 'error');
+      });
+
+      myPeer.on('open', () => {
+        guestRestoreRetries = 0;
+        const hostConn = myPeer.connect(cleanId.toLowerCase(), {
+          reliable: true,
+          metadata: { name: displayName }
+        });
+
+        joinTimeoutTimer = setTimeout(() => {
+          if (rtcStatus !== 'connected') {
+            setJoinButtonLoading(false);
+            if (!isRestore) {
+              clearActiveSession();
+              if (myPeer && !myPeer.destroyed) myPeer.destroy();
+              userRole = null;
+              showToast('Host did not respond in time.', 'warn');
+            } else {
+              updateConnectionBadge('waiting', 'Host offline');
+              showToast('Waiting for host to return...', 'warn');
+            }
+          }
+        }, 15000);
+
+        setupDataConnection(hostConn);
+      });
+    }
+
+    btnCreateRoom.addEventListener('click', () => {
+      const enteredName = inputDisplayName.value.trim();
+      if (!enteredName) {
+        showToast('Please enter your nickname first.', 'warn');
+        inputDisplayName.focus();
+        return;
+      }
+      displayName = enteredName;
+      sessionStorage.setItem('doodle_session_name', displayName);
+      triggerHaptic(15);
+
+      btnCreateRoom.disabled = true;
+      hostRestoreRetries = 0;
+      const code = generate12CharRoomCode();
+      startHostSession(normalizeCode(code), code, false);
     });
 
     btnJoinRoom.addEventListener('click', () => {
@@ -2178,45 +2378,8 @@
       const formatted = formatRoomCodeInput(cleanId);
       triggerHaptic(15);
       setJoinButtonLoading(true);
-
-      userRole = 'guest';
-      activeRoomId = cleanId;
-      formattedRoomCode = formatted;
-      badgeRoomCode.innerText = formatted;
-
-      if (myPeer && !myPeer.destroyed) myPeer.destroy();
-      clearTimeout(joinTimeoutTimer);
-      peerReconnectAttempts = 0;
-      reconnectAttempts = 0;
-
-      myPeer = createPeerInstance(undefined);
-      attachPeerLifecycleListeners(myPeer);
-
-      myPeer.on('error', (err) => {
-        console.error('PeerJS Guest error:', err);
-        clearTimeout(joinTimeoutTimer);
-        setJoinButtonLoading(false);
-        userRole = null;
-        showToast(err.type === 'peer-unavailable' ? 'Room not found. Check the code.' : `Failed: ${err.type}`, 'error');
-      });
-
-      myPeer.on('open', () => {
-        const hostConn = myPeer.connect(cleanId.toLowerCase(), {
-          reliable: true,
-          metadata: { name: displayName }
-        });
-
-        joinTimeoutTimer = setTimeout(() => {
-          if (rtcStatus !== 'connected') {
-            setJoinButtonLoading(false);
-            showToast('Host did not respond in time.', 'warn');
-            if (myPeer && !myPeer.destroyed) myPeer.destroy();
-            userRole = null;
-          }
-        }, 15000);
-
-        setupDataConnection(hostConn);
-      });
+      guestRestoreRetries = 0;
+      startGuestSession(cleanId, formatted, false);
     });
 
     btnSoloMode.addEventListener('click', () => {
@@ -2235,6 +2398,7 @@
       clearTimeout(joinTimeoutTimer);
       stopHeartbeat();
       setJoinButtonLoading(false);
+      clearActiveSession();
       rtcStatus = 'idle';
 
       if (activeMediaCall) { try { activeMediaCall.close(); } catch (e) {} }
@@ -2260,11 +2424,43 @@
       partnerActivityPill.classList.add('hidden');
       appScreen.classList.add('hidden');
       sheetBackdrop.classList.add('hidden');
+      document.getElementById('leave-confirm-modal').classList.add('hidden');
       lobbyScreen.classList.remove('hidden');
       showToast('Returned to lobby.', 'info');
     }
 
-    btnLeaveRoom.addEventListener('click', handleLeaveRoom);
+    const leaveConfirmModal = document.getElementById('leave-confirm-modal');
+    const leaveConfirmTitle = document.getElementById('leave-confirm-title');
+    const leaveConfirmDesc = document.getElementById('leave-confirm-desc');
+
+    function openLeaveConfirmModal() {
+      triggerHaptic(10);
+      if (userRole === 'solo') {
+        leaveConfirmTitle.innerText = 'Exit Solo Studio?';
+        leaveConfirmDesc.innerText = 'Your current solo sketch will be cleared when returning to the lobby.';
+      } else if (userRole === 'host') {
+        leaveConfirmTitle.innerText = 'Leave this room?';
+        leaveConfirmDesc.innerText = 'Ending the room will disconnect your partner and clear your session.';
+      } else {
+        leaveConfirmTitle.innerText = 'Leave this room?';
+        leaveConfirmDesc.innerText = 'You will disconnect from the live room and return to the lobby.';
+      }
+      leaveConfirmModal.classList.remove('hidden');
+    }
+
+    function closeLeaveConfirmModal() {
+      leaveConfirmModal.classList.add('hidden');
+    }
+
+    btnLeaveRoom.addEventListener('click', openLeaveConfirmModal);
+    document.getElementById('btn-leave-cancel').addEventListener('click', closeLeaveConfirmModal);
+    document.getElementById('btn-leave-confirm').addEventListener('click', () => {
+      closeLeaveConfirmModal();
+      handleLeaveRoom();
+    });
+    leaveConfirmModal.addEventListener('click', (e) => {
+      if (e.target === leaveConfirmModal) closeLeaveConfirmModal();
+    });
 
     // =========================================================================
     // 9. VOICE CALL, SOUND, INVITE & REACTIONS
@@ -2540,6 +2736,7 @@
           : 'grid-btn studio-btn py-2 text-xs rounded-xl border font-semibold bg-[#1c1c24] border-white/10 text-zinc-300';
       });
       if (sync) sendPeerData({ type: 'GRID_CHANGE', grid: currentGrid });
+      saveActiveSession();
     }
 
     document.querySelectorAll('.grid-btn').forEach(btn => {
@@ -2613,6 +2810,7 @@
       }
       if (e.key === 'Escape') {
         closeSheet();
+        closeLeaveConfirmModal();
         textOverlay.classList.add('hidden');
         return;
       }

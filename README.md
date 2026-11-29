@@ -68,8 +68,8 @@
 - **Canvas Paper:** Plain / Grid / Dots / Ruled / Blueprint / Dark studio
 - **Symmetry Mirror:** Horizontal mirror drawing with live guide line
 - **Zoom & Pan:** Wheel zoom (50%–300%) + `Space + Drag` pan
-- **Live Indicators:** Real-time latency (`ms`) + signal bars, partner cursor with tool badge, live `"drawing..."` / `"pointing..."` / `"typing..."` status, mic active indicator
-- **Stable Sync:** Multi-STUN ICE config, 3s `PING`/`PONG` heartbeat, signaling auto-reconnect, isolated concurrent strokes, and real-time PeerJS voice calls
+- **Live Indicators:** Real-time connection speed (`ms`) + signal bars, partner cursor with tool badge, live `"drawing..."` / `"pointing..."` / `"typing..."` status, mic active indicator
+- **Stable Sync:** Reliable multi-server direct sync, 3s heartbeat check, automatic reconnect, isolated concurrent strokes, session restore on page refresh, and real-time voice calls
 - **Export & Share:** 1-Click Invite URL (`?join=...`), PNG download, Copy Image to clipboard, Live Emoji Reactions, and Solo Studio mode
 
 ---
@@ -99,7 +99,7 @@ Host `index.html` and `logo.svg` on any static host:
 - **Netlify / Vercel** — drag & drop deploy
 - **Any web server** — copy the files and it works
 
-> ⚠️ **HTTPS required** for cross-device connections (PeerJS WebRTC needs a secure context).
+> ⚠️ **HTTPS required** for cross-device live rooms (browser live voice & sync require a secure link).
 
 ---
 
@@ -138,7 +138,7 @@ Host `index.html` and `logo.svg` on any static host:
 |---|---|
 | **HTML5 Canvas** | Core drawing surface |
 | **Vanilla JavaScript** | All app logic, zero frameworks |
-| **PeerJS 1.5** | WebRTC peer-to-peer data relay |
+| **PeerJS 1.5** | Live direct room sync & voice |
 | **Tailwind CSS (CDN)** | Utility-first styling |
 | **Lucide Icons** | Clean icon set |
 | **Plus Jakarta Sans** | Premium UI typography |
